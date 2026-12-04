@@ -92,7 +92,7 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
   `pi-package`（和 pi 官方 gallery 同一份来源，分页加载），也可以手动填包名 / `npm:` 版本 / `git:` 地址 /
   本地目录；装用户级还是当前工作区（项目级）由页面上的开关决定。已装的能**停用**（包留在 `settings.json`，
   pi 不再加载它的资源）、能**检查更新并升级**、能一键卸载；扩展目录里手工放的 `.ts` / `.js` / `.dll`
-  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.5.2.1）直接加载 TypeScript 扩展，
+  也一并列出。pi.net 的进程内 JS 宿主（1.4.5 引入，当前依赖 1.8.0）直接加载 TypeScript 扩展，
   不用先编译成程序集。
   插件注册的工具会进会话，并在「技能」页单独列出来、可以逐个关掉；它们没有本地元数据，按「会改本机」对待——
   只读模式不执行，其它模式逐次确认（和 MCP 工具同一套策略）。
@@ -116,8 +116,8 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 
 | 层 | 框架 | 引用包 | 版本 |
 | --- | --- | --- | --- |
-| UI 框架 | [TKCode.Arc](https://github.com/AIDotNet/TKCode.Arc)（Arc 控件库） | `TKCode.Arc`、`TKCode.Arc.Fonts`、`TKCode.Arc.Markdown`、`TKCode.Arc.Highlighting` | 1.3.0-preview.3 |
-| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent`（传递引入 `Pi.Agent` / `Pi.Ai` / `Pi.Mcp` 等） | 1.5.2.1 |
+| UI 框架 | [TKCode.Arc](https://github.com/AIDotNet/TKCode.Arc)（Arc 控件库） | `TKCode.Arc`、`TKCode.Arc.Fonts`、`TKCode.Arc.Markdown`、`TKCode.Arc.Highlighting` | 1.3.3-preview.8 |
+| Agent 框架 | [pi.net](https://github.com/AIDotNet/pi.net)（Pi 的 .NET 移植） | `Pi.CodingAgent`（传递引入 `Pi.Agent` / `Pi.Ai` / `Pi.Mcp` 等） | 1.8.0 |
 
 - **TKCode.Arc 负责界面**：控件、主题、图标字体全部来自 Arc，入口在 `Program.BuildAvaloniaApp`
   里一次装好——`WithArcFonts()` 加
@@ -143,8 +143,8 @@ Windows 桌面 AI 助理。Agent 循环用 [pi.net](https://github.com/AIDotNet/
 | 层 | 选型 | 版本 |
 | --- | --- | --- |
 | 运行时 | .NET | 10.0（`net10.0`，SDK 10.0.401 验证） |
-| 基础 UI | Avalonia | 12.1.6 |
-| 控件库 | Arc `UseArcControls()`（随 `TKCode.Arc`，不再单独引用 AtomUI） | 1.1.0 |
+| 基础 UI | Avalonia | 12.2.1 |
+| 控件库 | Arc `UseArcControls()`（随 `TKCode.Arc`，不再单独引用 AtomUI） | 1.3.3-preview.8 |
 | MVVM | CommunityToolkit.Mvvm | 8.4.2 |
 | 语音 | NAudio | 2.2.1 |
 | 办公文档 | DocumentFormat.OpenXml / PdfPig | 3.5.1 / 0.1.16 |
@@ -598,7 +598,7 @@ dotnet run --project src/AvaloniaAssistant.Desktop -- --run "用三句话介绍�
 - **API Key 明文保存**在 `settings.json`，目前没有接 DPAPI；不要在共享机器上使用生产密钥。
 - **语音转写依赖端点**支持 `/audio/transcriptions`；DeepSeek 官方端点不支持，会给出错误提示。
 - **MCP 工具要写 `exposure: "direct"`**：不写就只有 codemode / tool_search 能碰到，模型直接调不到。
-- **插件工具的 JS 宿主还有两处毛边**（pi.net 的进程内 JS 宿主，1.4.5 引入，当前依赖 1.5.2.1）：
+- **插件工具的 JS 宿主还有两处毛边**（pi.net 的进程内 JS 宿主，1.4.5 引入，当前依赖 1.8.0）：
   `fs` 读不存在的文件时抛的是 .NET 异常，JS 的 `try/catch` 接不住
   （`pi-memory` 首次写入就会踩到，先建好 `~/.pi/agent/memory/MEMORY.md` 可绕开）；
   插件在 `session_start` 之后**动态注册**的工具不会被 allowlist 收进来。两处都要上游修。
