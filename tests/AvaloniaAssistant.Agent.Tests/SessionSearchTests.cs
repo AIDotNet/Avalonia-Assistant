@@ -84,6 +84,22 @@ public sealed class SessionSearchTests
     }
 
     [Fact]
+    public void PastedTextIsSearchable()
+    {
+        var session = Session(
+            "述职",
+            new ChatEntry
+            {
+                Kind = ChatEntryKind.User,
+                Text = "改得短一点",
+                Pastes = [new PastedText { Text = "632研究室的年度述职报告" }],
+            });
+
+        Assert.True(SessionSearch.TryMatch(session, "632研究室", out var snippet));
+        Assert.Contains("述职报告", snippet);
+    }
+
+    [Fact]
     public void WorkspaceNameIsSearchable()
     {
         var session = Session("修复 502");

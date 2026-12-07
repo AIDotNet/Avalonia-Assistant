@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:controls="using:AvaloniaAssistant.UI.Controls"
              x:Class="AvaloniaAssistant.UI.Views.ComposerView">
   <UserControl.Resources>
     <!-- 基于 Arc 默认主题派生，只替换模板：直接新建 ControlTheme 会丢掉
@@ -31,11 +32,13 @@
                             BorderThickness="0">
               <Panel>
                 <ScrollViewer Name="PART_ScrollViewer"
+                              MaxHeight="152"
+                              ClipToBounds="True"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto"
                               IsScrollChainingEnabled="True"
                               BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
-                  <Panel>
+                  <Panel ClipToBounds="True">
                     <TextBlock Name="PART_Placeholder"
                                Foreground="{TemplateBinding PlaceholderForeground}"
                                Text="{TemplateBinding PlaceholderText}"
@@ -189,6 +192,20 @@
       <Grid RowDefinitions="Auto,Auto,Auto,Auto">
         <!-- 待发送的内容：图片在上，引用的文件在下，都没有时整行塌掉 -->
         <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,7">
+          <!-- 超长粘贴不进输入框，收成固定尺寸的卡片；点开才看全文 -->
+          <ItemsControl ItemsSource="{Binding Pastes}" IsVisible="{Binding HasPastes}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="8" LineSpacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <controls:PastedTextCard />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
           <ItemsControl ItemsSource="{Binding Images}" IsVisible="{Binding HasImages}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -354,6 +371,7 @@
                       FrameMinHeight="64"
                       MinHeight="64"
                       MaxHeight="160"
+                      ClipToBounds="True"
                       FocusAdorner="{x:Null}" />
 
         <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,0">

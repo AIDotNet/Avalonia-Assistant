@@ -86,14 +86,14 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         {
             // 带着明确提示词开的新任务不接旧草稿：那句话属于上一个没做完的任务，
             // 顶到这里会被随后的发送立刻清掉；留在原地，等下一次「新建任务」再接。
-            if (consumePendingDraft && host.TakePendingDraft() is { Length: > 0 } pending)
+            if (consumePendingDraft && host.TakePendingDraft() is { HasContent: true } pending)
             {
-                Composer.Text = pending;
+                Composer.ApplyDraft(pending);
             }
         }
-        else if (host.TryGetDraft(Session.Id) is { Length: > 0 } draft)
+        else if (host.TryGetDraft(Session.Id) is { HasContent: true } draft)
         {
-            Composer.Text = draft;
+            Composer.ApplyDraft(draft);
         }
 
         LoadEntries();
@@ -142,13 +142,14 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         // 已经删掉的任务不留草稿：留着的话下次新建任务会冒出一段来自已删任务的话。
         if (!IsDiscarded)
         {
+            var draft = Composer.CaptureDraft();
             if (Session.Entries.Count == 0)
             {
-                _host.SavePendingDraft(Composer.Text);
+                _host.SavePendingDraft(draft);
             }
             else
             {
-                _host.SaveDraft(Session.Id, Composer.Text);
+                _host.SaveDraft(Session.Id, draft);
             }
         }
 
@@ -1048,8 +1049,20 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     {
         switch (message)
         {
-            case UserMessageViewModel user when !string.IsNullOrWhiteSpace(user.Text):
-                yield return user.Text;
+            case UserMessageViewModel user:
+                if (!string.IsNullOrWhiteSpace(user.Text))
+                {
+                    yield return user.Text;
+                }
+
+                foreach (var paste in user.Pastes)
+                {
+                    if (!string.IsNullOrWhiteSpace(paste.Text))
+                    {
+                        yield return paste.Text;
+                    }
+                }
+
                 break;
 
             case AssistantMessageViewModel assistant:
@@ -1322,15 +1335,20 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var preview = Preview(_queuedPrompts[^1].Text);
+        var preview = Preview(_queuedPrompts[^1]);
         Composer.QueuedHint = _queuedPrompts.Count == 1
             ? $"已排队：{preview}"
             : $"已排队 {_queuedPrompts.Count} 条 · 最后一条：{preview}";
     }
 
-    private static string Preview(string text)
+    private static string Preview(PromptRequest request)
     {
-        var flat = (text ?? string.Empty).ReplaceLineEndings(" ").Trim();
+        var flat = (request.Text ?? string.Empty).ReplaceLineEndings(" ").Trim();
+        if (flat.Length == 0 && request.Pastes is { Count: > 0 })
+        {
+            flat = request.Pastes[0].Text.ReplaceLineEndings(" ").Trim();
+        }
+
         if (flat.Length == 0)
         {
             return "（图片）";
@@ -1358,12 +1376,17 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 
     public async Task SendPromptAsync(PromptRequest request)
     {
-        if (IsBusy || string.IsNullOrWhiteSpace(request.Text))
+        var text = request.Text?.Trim() ?? string.Empty;
+        var hasPayload = text.Length > 0
+            || request.HasPastes
+            || request.HasImages
+            || request.Attachments.Count > 0;
+        if (IsBusy || !hasPayload)
         {
             return;
         }
 
-        await RunPromptAsync(request with { Text = request.Text.Trim() }, addUserMessage: true);
+        await RunPromptAsync(request with { Text = text }, addUserMessage: true);
 
         // 这一轮结束，按排队顺序接着发。已经删掉的任务不再往下跑。
         if (IsDiscarded || _queuedPrompts.Count == 0)
@@ -1384,15 +1407,20 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             _queuedPrompts.Clear();
             UpdateQueueHint();
 
-            var text = string.Join(
+            var queuedText = string.Join(
                 Environment.NewLine + Environment.NewLine,
                 restored.Select(item => item.Text).Where(item => !string.IsNullOrWhiteSpace(item)));
 
-            if (!string.IsNullOrWhiteSpace(text))
+            if (!string.IsNullOrWhiteSpace(queuedText))
             {
                 Composer.Text = string.IsNullOrWhiteSpace(Composer.Text)
-                    ? text
-                    : Composer.Text.TrimEnd() + Environment.NewLine + Environment.NewLine + text;
+                    ? queuedText
+                    : Composer.Text.TrimEnd() + Environment.NewLine + Environment.NewLine + queuedText;
+            }
+
+            foreach (var paste in restored.SelectMany(item => item.Pastes ?? []))
+            {
+                Composer.AddExistingPaste(paste);
             }
 
             Messages.Add(new NoticeMessageViewModel($"上一轮没有跑完，排队的 {restored.Count} 条已放回输入框。"));
@@ -1465,7 +1493,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         }
 
         var userMessage = (UserMessageViewModel)Messages[userIndex];
-        var prompt = new PromptRequest(userMessage.Text, userMessage.Attachments, userMessage.SourceImages);
+        var prompt = new PromptRequest(userMessage.Text, userMessage.Attachments, userMessage.SourceImages, userMessage.Pastes);
 
         // 用户消息和 Session.Entries 里的 User 条目严格一一对应（提示条只进消息流不进存档），
         // 所以按「第几轮提问」定位要截断的存档位置，比按消息下标找更稳。
@@ -1567,7 +1595,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             }
         }
 
-        var prompt = new PromptRequest(newText, message.Attachments, message.SourceImages);
+        var prompt = new PromptRequest(newText, message.Attachments, message.SourceImages, message.Pastes);
 
         // 这条提问本身也要重写，所以从它开始删（不是从下一条）
         if (Session.Entries.Count > entryIndex)
@@ -1651,16 +1679,20 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                         Text = input.Text,
                         Attachments = [.. input.Attachments],
                         Images = [.. input.Images ?? []],
+                        Pastes = [.. input.Pastes ?? []],
                     });
 
-                    var userBubble = new UserMessageViewModel(input.Text, input.Attachments, input.Images);
+                    var userBubble = new UserMessageViewModel(input.Text, input.Attachments, input.Images, input.Pastes);
                     userBubble.EditRequested = text => EditAndResendAsync(userBubble, text);
                     userBubble.CanEdit = !IsBusy;
                     Messages.Add(userBubble);
 
                     if (Session.Entries.Count(entry => entry.Kind == ChatEntryKind.User) == 1)
                     {
-                        Session.Title = SessionText.BuildTitle(input.Text);
+                        var titleSource = string.IsNullOrWhiteSpace(input.Text)
+                            ? input.Pastes?.FirstOrDefault()?.Text ?? string.Empty
+                            : input.Text;
+                        Session.Title = SessionText.BuildTitle(titleSource);
                         OnPropertyChanged(nameof(Title));
 
                         // 第一句话落下来就把任务写进侧栏，不等这一轮跑完：
@@ -1717,7 +1749,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 
             var request = new AgentRunRequest(
                 Session.Id,
-                BuildModelPrompt(input.Text, input.Attachments),
+                BuildModelPrompt(input.Text, input.Attachments, input.Pastes),
                 BuildHistory(historyEntries),
                 Session.Mode,
                 EffectivePermission,
@@ -2066,7 +2098,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                 case ChatEntryKind.User:
                     ResolveAttachmentPaths(entry);
 
-                    var restoredBubble = new UserMessageViewModel(entry.Text, entry.Attachments, entry.Images)
+                    var restoredBubble = new UserMessageViewModel(entry.Text, entry.Attachments, entry.Images, entry.Pastes)
                     {
                         CreatedAt = entry.CreatedAt,
                     };
@@ -2174,18 +2206,20 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         var history = new List<HistoryTurn>();
         foreach (var entry in entries)
         {
-            if (string.IsNullOrWhiteSpace(entry.Text))
-            {
-                continue;
-            }
-
             if (entry.Kind == ChatEntryKind.User)
             {
                 // 历史轮次不再重复注入工作模式：模式只对这一次提问生效，
                 // 每轮都塞一遍会白烧 token，还容易让模型以为模式中途变过。
-                history.Add(HistoryTurn.User(PromptComposer.Compose(entry.Text, entry.Attachments)));
+                // 只有卡片、没有短句时 Text 是空的，正文在 Pastes 里，不能整轮丢掉。
+                var composed = PromptComposer.Compose(entry.Text, entry.Attachments, pastes: entry.Pastes);
+                if (string.IsNullOrWhiteSpace(composed))
+                {
+                    continue;
+                }
+
+                history.Add(HistoryTurn.User(composed));
             }
-            else if (entry.Kind == ChatEntryKind.Assistant)
+            else if (entry.Kind == ChatEntryKind.Assistant && !string.IsNullOrWhiteSpace(entry.Text))
             {
                 history.Add(HistoryTurn.Assistant(entry.Text));
             }
@@ -2198,13 +2232,17 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     /// 把引用的资料拼进发给模型的文本。气泡里只显示用户原话——
     /// 几千字的文档塞进用户消息，界面就没法看了。
     /// </summary>
-    private string BuildModelPrompt(string text, IReadOnlyList<ChatAttachment> attachments)
+    private string BuildModelPrompt(
+        string text,
+        IReadOnlyList<ChatAttachment> attachments,
+        IReadOnlyList<PastedText>? pastes)
         => PromptComposer.Compose(
             text,
             attachments,
             mode: Session.Mode,
             style: WorkStyleText.Normalize(_settings.Current.WorkStyle),
-            expertDirective: RunConfig?.ExpertDirective ?? _host.ActiveExpertDirective);
+            expertDirective: RunConfig?.ExpertDirective ?? _host.ActiveExpertDirective,
+            pastes: pastes);
 
     private void RequestScroll(bool force) => ScrollToEndRequested?.Invoke(this, force);
 

@@ -31,8 +31,22 @@ public static class SessionExport
                 case ChatEntryKind.User:
                     builder.AppendLine("## 你");
                     builder.AppendLine();
-                    builder.AppendLine(entry.Text);
-                    builder.AppendLine();
+                    if (!string.IsNullOrWhiteSpace(entry.Text))
+                    {
+                        builder.AppendLine(entry.Text);
+                        builder.AppendLine();
+                    }
+
+                    if (entry.Pastes is { Count: > 0 })
+                    {
+                        foreach (var paste in entry.Pastes)
+                        {
+                            builder.AppendLine("粘贴的文本：");
+                            builder.AppendLine();
+                            builder.AppendLine(paste.Text);
+                            builder.AppendLine();
+                        }
+                    }
 
                     if (entry.Attachments.Count > 0)
                     {
