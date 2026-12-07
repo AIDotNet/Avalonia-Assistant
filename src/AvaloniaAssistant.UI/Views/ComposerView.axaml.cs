@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaAssistant.Abstractions;
@@ -24,6 +25,15 @@ public partial class ComposerView : UserControl
         AvaloniaXamlLoader.Load(this);
         AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
 
+        if (this.FindControl<TextBox>("Input") is { } input)
+        {
+            // 右键「粘贴」不走按键。先在隧道里拦住，别让原文进输入框。
+            input.AddHandler(
+                TextBox.PastingFromClipboardEvent,
+                OnPastingFromClipboard,
+                RoutingStrategies.Tunnel | RoutingStrategies.Bubble);
+        }
+
         AttachedToVisualTree += (_, _) =>
         {
             Dispatcher.UIThread.Post(
@@ -31,6 +41,114 @@ public partial class ComposerView : UserControl
                 DispatcherPriority.Input);
         };
     }
+
+    private static bool IsPasteGesture(KeyEventArgs e)
+    {
+        if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            return true;
+        }
+
+        return e.Key == Key.Insert && e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+    }
+
+    private void OnPastingFromClipboard(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel is { } viewModel)
+        {
+            _ = HandlePasteAsync(viewModel);
+        }
+    }
+
+    /// <summary>
+    /// 一次粘贴：图片仍进待发送列表；短文本写到光标处；超长文本只做卡片，不进输入框。
+    /// </summary>
+    private async Task HandlePasteAsync(ComposerViewModel viewModel)
+    {
+        if (Interlocked.Exchange(ref _pasteBusy, 1) == 1)
+        {
+            return;
+        }
+
+        viewModel.BeginExternalPaste();
+        var revertUnwantedText = true;
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null)
+            {
+                return;
+            }
+
+            Bitmap? bitmap = null;
+            try
+            {
+                if (await clipboard.TryGetValueAsync(DataFormat.Bitmap) is Bitmap image)
+                {
+                    bitmap = image;
+                }
+            }
+            catch
+            {
+                // 剪贴板里不是位图
+            }
+
+            string? text = null;
+            try
+            {
+                text = await clipboard.TryGetTextAsync();
+            }
+            catch
+            {
+                // 没有文本格式
+            }
+
+            if (bitmap is not null && !viewModel.AddImage(bitmap))
+            {
+                viewModel.NotifyImageError("这张图没能保存到数据目录，检查写入权限或磁盘空间。");
+            }
+
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            if (PastedTextPolicy.ShouldCollapse(text))
+            {
+                viewModel.AddPastedText(text);
+                return;
+            }
+
+            InsertAtCaret(text);
+            revertUnwantedText = false;
+        }
+        finally
+        {
+            viewModel.EndExternalPaste(revertUnwantedText);
+            Interlocked.Exchange(ref _pasteBusy, 0);
+        }
+    }
+
+    /// <summary>短粘贴按当前选区替换，光标停在插入内容末尾。</summary>
+    private void InsertAtCaret(string insertion)
+    {
+        if (this.FindControl<TextBox>("Input") is not { } input)
+        {
+            return;
+        }
+
+        var current = input.Text ?? string.Empty;
+        var start = Math.Clamp(Math.Min(input.SelectionStart, input.SelectionEnd), 0, current.Length);
+        var end = Math.Clamp(Math.Max(input.SelectionStart, input.SelectionEnd), 0, current.Length);
+        input.Text = string.Concat(current.AsSpan(0, start), insertion, current.AsSpan(end));
+        var caret = start + insertion.Length;
+        input.CaretIndex = Math.Clamp(caret, 0, input.Text?.Length ?? 0);
+        input.SelectionStart = input.CaretIndex;
+        input.SelectionEnd = input.CaretIndex;
+    }
+
+    private int _pasteBusy;
 
     private ComposerViewModel? ViewModel => DataContext as ComposerViewModel;
 
@@ -89,11 +207,13 @@ public partial class ComposerView : UserControl
             return;
         }
 
-        // Ctrl+V 顺手看看剪贴板里有没有图：有就收进待发送列表。
-        // 文本仍然交给 Textarea 自己粘，不抢它的活。
-        if (e.Key == Key.V && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        // 粘贴在这里接管。长文本若先落到 Textarea 里，绑定回写会把原文留在输入框，
+        // 卡片和正文就会同时出现。Handled 挡住控件自己的粘贴，再按剪贴板内容决定去向。
+        if (IsPasteGesture(e))
         {
-            _ = TryPasteImageAsync(viewModel);
+            e.Handled = true;
+            _ = HandlePasteAsync(viewModel);
+            return;
         }
 
         // 输入法还在组词时（拼音没上屏），回车是给候选词用的，不能拿来发送，
@@ -187,32 +307,6 @@ public partial class ComposerView : UserControl
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// 读剪贴板里的位图。剪贴板里是文本或文件时什么都不做——
-    /// 用户按 Ctrl+V 粘一段文字，不该被这里拦住。
-    /// </summary>
-    private async Task TryPasteImageAsync(ComposerViewModel viewModel)
-    {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is null)
-        {
-            return;
-        }
-
-        try
-        {
-            var bitmap = await clipboard.TryGetValueAsync(DataFormat.Bitmap);
-            if (bitmap is not null && !viewModel.AddImage(bitmap))
-            {
-                viewModel.NotifyImageError("这张图没能保存到数据目录，检查写入权限或磁盘空间。");
-            }
-        }
-        catch
-        {
-            // 剪贴板格式不认识，当普通粘贴处理
-        }
     }
 
     /// <summary>

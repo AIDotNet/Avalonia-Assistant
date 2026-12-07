@@ -30,6 +30,17 @@ public static class SessionSearch
                 return true;
             }
 
+            if (entry.Pastes is not null)
+            {
+                foreach (var paste in entry.Pastes)
+                {
+                    if (TryMatchText(paste.Text, query, out snippet))
+                    {
+                        return true;
+                    }
+                }
+            }
+
             foreach (var tool in entry.ToolCalls)
             {
                 if (TryMatchText(tool.Label, query, out snippet)

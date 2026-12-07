@@ -18,7 +18,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<string, ChatSession> _sessionCache = new(StringComparer.Ordinal);
 
     /// <summary>没发出去的草稿。按会话 id 存，页面被换走再回来还能接上。</summary>
-    private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ComposerDraft> _drafts = new(StringComparer.Ordinal);
 
     /// <summary>搜索之后还剩几条任务，给「任务 (n)」用。</summary>
     private int _visibleSessionCount;
@@ -290,35 +290,35 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public void RequestSearch() => SearchRequested?.Invoke(this, EventArgs.Empty);
 
-    public string? TryGetDraft(string sessionId)
-        => _drafts.TryGetValue(sessionId, out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+    public ComposerDraft? TryGetDraft(string sessionId)
+        => _drafts.TryGetValue(sessionId, out var draft) && draft.HasContent ? draft : null;
 
-    public void SaveDraft(string sessionId, string? text)
+    public void SaveDraft(string sessionId, ComposerDraft draft)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (!draft.HasContent)
         {
             _drafts.Remove(sessionId);
         }
         else
         {
-            _drafts[sessionId] = text;
+            _drafts[sessionId] = draft;
         }
     }
 
     /// <summary>
     /// 还没发过一句话的新任务没有稳定 id 可用，草稿单独放一格：
-    /// 从这里跳去设置、回来再「新建任务」，刚写的字还能接上。
+    /// 从这里跳去设置、回来再「新建任务」，刚写的字和长文本卡片还能接上。
     /// </summary>
-    private string? _pendingDraft;
+    private ComposerDraft? _pendingDraft;
 
-    public void SavePendingDraft(string? text)
-        => _pendingDraft = string.IsNullOrWhiteSpace(text) ? null : text;
+    public void SavePendingDraft(ComposerDraft draft)
+        => _pendingDraft = draft.HasContent ? draft : null;
 
-    public string? TakePendingDraft()
+    public ComposerDraft? TakePendingDraft()
     {
         var draft = _pendingDraft;
         _pendingDraft = null;
-        return draft;
+        return draft is { HasContent: true } ? draft : null;
     }
 
     /// <summary>任务搜索词。列表按它过滤，「任务」计数跟着变。</summary>
