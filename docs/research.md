@@ -1,15 +1,15 @@
 # 两个参考项目的调研结论
 
-## 0. 版本快照与当前状态（2026-12-04 补注）
+## 0. 版本快照与当前状态（2026-12-13 补注）
 
 本文写于 2026-10 首次集成时。下面的版本号、装配代码和部分选型结论已经随上游演进变化，
 保留原文是为了记下当时踩过的坑；**当前状态以 [README](../README.md) 和
 [架构文档](architecture.md) 为准**。
 
-| 项目 | 调研时 | 当前（2026-12-04） |
+| 项目 | 调研时 | 当前（2026-12-13） |
 | --- | --- | --- |
-| pi.net | 1.4.4，只取 `Pi.Agent` | **1.8.0**，改用 `Pi.CodingAgent` 的 `Sdk.CreateAgentSessionAsync` 装配完整 `AgentSession` |
-| TKCode.Arc | 0.3.1-preview.3（AtomUI 生态） | **1.3.3-preview.8**，自带控件体系，不再引用 `AtomUI.Desktop.Controls`；Markdown 与代码高亮另装 `TKCode.Arc.Markdown` / `.Highlighting` |
+| pi.net | 1.4.4，只取 `Pi.Agent` | **1.9.0**，改用 `Pi.CodingAgent` 的 `Sdk.CreateAgentSessionAsync` 装配完整 `AgentSession` |
+| TKCode.Arc | 0.3.1-preview.3（AtomUI 生态） | **1.3.3**，自带控件体系，不再引用 `AtomUI.Desktop.Controls`；Markdown 与代码高亮另装 `TKCode.Arc.Markdown` / `.Highlighting` |
 | Avalonia | 12.1.4 | 12.2.1 |
 | CommunityToolkit.Mvvm | 8.4.0 | 8.4.2 |
 
@@ -30,7 +30,7 @@
 | 项目 | 本地路径 | 本次使用方式 | 调研时版本 |
 | --- | --- | --- | --- |
 | pi.net | `D:\AI\参考项目\pi.net` | NuGet 包 `Pi.CodingAgent`（传递引入 `Pi.Agent`、`Pi.Ai`、`Pi.Mcp`） | 1.4.4 |
-| TKCode.Arc | `D:\AI\参考项目\TKCode.Arc` | NuGet 包 `TKCode.Arc`、`TKCode.Arc.Fonts`、`TKCode.Arc.Markdown`、`TKCode.Arc.Highlighting` | 1.3.0-preview.3（现已到 1.3.3-preview.8） |
+| TKCode.Arc | `D:\AI\参考项目\TKCode.Arc` | NuGet 包 `TKCode.Arc`、`TKCode.Arc.Fonts`、`TKCode.Arc.Markdown`、`TKCode.Arc.Highlighting` | 1.3.0-preview.3（现已到 1.3.3） |
 
 > 包和本地源码在少数地方不完全一致，下面单独标注。实现以**包实际暴露的 API**为准，本地源码用来理解行为和边界。
 
