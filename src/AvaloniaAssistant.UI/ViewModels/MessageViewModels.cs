@@ -34,12 +34,15 @@ public sealed partial class UserMessageViewModel : MessageViewModel
     public UserMessageViewModel(
         string text,
         IReadOnlyList<ChatAttachment>? attachments = null,
-        IReadOnlyList<ChatImage>? images = null)
+        IReadOnlyList<ChatImage>? images = null,
+        IReadOnlyList<PastedText>? pastes = null)
     {
         Text = text;
         Attachments = attachments ?? [];
         SourceImages = images ?? [];
         Thumbnails = LoadThumbnails(SourceImages);
+        Pastes = pastes ?? [];
+        PasteCards = Pastes.Select(paste => new PastedTextCardViewModel(paste)).ToList();
     }
 
     public string Text { get; }
@@ -81,6 +84,13 @@ public sealed partial class UserMessageViewModel : MessageViewModel
         return thumbnails;
     }
 
+    /// <summary>这一轮收成卡片的长文本。气泡里只显示预览，点开才看全文。</summary>
+    public IReadOnlyList<PastedText> Pastes { get; }
+
+    public IReadOnlyList<PastedTextCardViewModel> PasteCards { get; }
+
+    public bool HasPastes => PasteCards.Count > 0;
+
     /// <summary>这一轮 @ 进来的资料。气泡里只显示名字，正文不进界面。</summary>
     public IReadOnlyList<ChatAttachment> Attachments { get; }
 
@@ -107,7 +117,7 @@ public sealed partial class UserMessageViewModel : MessageViewModel
     [NotifyPropertyChangedFor(nameof(CanSaveEdit))]
     private string editText = string.Empty;
 
-    public bool ShowText => !IsEditing;
+    public bool ShowText => !IsEditing && !string.IsNullOrWhiteSpace(Text);
 
     /// <summary>空内容不让保存：发一条空提问，模型只会反问你想做什么。</summary>
     public bool CanSaveEdit => !string.IsNullOrWhiteSpace(EditText);

@@ -30,6 +30,20 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
     /// <summary>自己在改 Text（补全 @、清空）时不要再弹一次浮层。</summary>
     private bool _suppressMention;
 
+    /// <summary>把超长粘贴收回卡片时会改写 Text，这次回写不能再被当成一次粘贴。</summary>
+    private bool _suppressPasteCollapse;
+
+    /// <summary>上一版输入。用来认出「一次插进来的一大段」，逐字敲击不会走到卡片。</summary>
+    private string? _textSnapshot;
+
+    /// <summary>
+    /// 视图自己在处理粘贴（读剪贴板、决定收成卡片还是写进输入框）。
+    /// 这期间控件若仍把原文写进来，只把字拿掉，不再多做一张卡片。
+    /// </summary>
+    private int _externalPasteDepth;
+
+    private string? _textBeforeExternalPaste;
+
     /// <summary>@ 候选的加载序号：并发输入时只认最后一次。</summary>
     private int _mentionVersion;
 
@@ -86,6 +100,11 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
 
     /// <summary>待发送的图片（粘贴进来的）。</summary>
     public ObservableCollection<PendingImageViewModel> Images { get; } = [];
+
+    /// <summary>收成卡片的长文本。短粘贴仍留在 <see cref="Text"/> 里。</summary>
+    public ObservableCollection<PastedTextCardViewModel> Pastes { get; } = [];
+
+    public bool HasPastes => Pastes.Count > 0;
 
     public bool HasImages => Images.Count > 0;
 
@@ -414,7 +433,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
         }
 
         var value = Text?.Trim() ?? string.Empty;
-        if (value.Length == 0 && Images.Count == 0 && References.Count == 0)
+        if (value.Length == 0 && Images.Count == 0 && References.Count == 0 && Pastes.Count == 0)
         {
             return;
         }
@@ -434,7 +453,7 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
 
         SetupHint = null;
 
-        if (value.Length == 0)
+        if (value.Length == 0 && (Images.Count > 0 || References.Count > 0))
         {
             value = Images.Count > 0 ? "看下这张图。" : "看下这些文件。";
         }
@@ -487,15 +506,18 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
             }
 
             var images = Images.Select(item => item.Image).ToList();
+            var pastes = Pastes.Select(item => item.Source).ToList();
 
             KeepTextTypedWhileReading(originalText);
             References.Clear();
             Images.Clear();
+            Pastes.Clear();
             OnPropertyChanged(nameof(HasReferences));
             OnPropertyChanged(nameof(HasImages));
+            OnPropertyChanged(nameof(HasPastes));
             CloseMention();
 
-            var request = new PromptRequest(value, attachments, images);
+            var request = new PromptRequest(value, attachments, images, pastes);
             if (queue)
             {
                 QueueRequested?.Invoke(this, request);
@@ -607,16 +629,145 @@ public sealed partial class ComposerViewModel : ObservableObject, IDisposable
     /// 拦掉的结果是 Enter 被吞、界面一声不响，比排队糟得多。
     /// </summary>
     private bool CanSend() => !IsSending && !IsRecording && !IsTranscribing
-        && (!string.IsNullOrWhiteSpace(Text) || Images.Count > 0 || References.Count > 0);
+        && (!string.IsNullOrWhiteSpace(Text) || Images.Count > 0 || References.Count > 0 || Pastes.Count > 0);
 
     partial void OnTextChanged(string? value)
     {
+        var previous = _textSnapshot;
+        _textSnapshot = value;
+
+        if (!_suppressPasteCollapse && TryCollapsePastedText(previous, value))
+        {
+            return;
+        }
+
         if (_suppressMention)
         {
             return;
         }
 
         UpdateMention(value);
+    }
+
+    /// <summary>
+    /// 视图开始接管这一次粘贴。结束前输入框里多出来的长文本只删掉，不另做卡片——
+    /// 卡片由视图按剪贴板原文加一次，避免和控件回写各做一张。
+    /// </summary>
+    public void BeginExternalPaste()
+    {
+        if (_externalPasteDepth == 0)
+        {
+            _textBeforeExternalPaste = Text;
+        }
+
+        _externalPasteDepth++;
+    }
+
+    /// <summary>
+    /// 粘贴接管结束。<paramref name="revertUnwantedText"/> 为真时，把输入框盖回粘贴前的内容。
+    /// 短文本是故意写进去的，不能盖掉。
+    /// </summary>
+    public void EndExternalPaste(bool revertUnwantedText)
+    {
+        _externalPasteDepth = Math.Max(0, _externalPasteDepth - 1);
+        if (_externalPasteDepth > 0)
+        {
+            return;
+        }
+
+        var original = _textBeforeExternalPaste;
+        _textBeforeExternalPaste = null;
+        if (revertUnwantedText && original is not null)
+        {
+            ApplyRestoredText(original);
+        }
+    }
+
+    /// <summary>
+    /// 一次插进超长文本时收成卡片，并把这段从输入框拿掉。
+    /// 不能在绑定写回的同一拍里改 Text：这一拍的改动会被控件原来的值盖掉，
+    /// 于是卡片有了，输入框里的原文也还在。等这一拍结束再写回去。
+    /// </summary>
+    private bool TryCollapsePastedText(string? previous, string? current)
+    {
+        if (!PastedTextPolicy.TryGetCollapsedInsertion(previous, current, out var inserted, out var restored))
+        {
+            return false;
+        }
+
+        // 视图正在按剪贴板收卡片。这里只负责稍后把输入框里多出来的字删掉，不再加第二张。
+        if (_externalPasteDepth > 0)
+        {
+            return true;
+        }
+
+        if (!IsSameAsLastPaste(inserted))
+        {
+            AddPastedText(inserted);
+        }
+
+        var captured = restored;
+        Dispatcher.UIThread.Post(() => ApplyRestoredText(captured));
+        return true;
+    }
+
+    private bool IsSameAsLastPaste(string text)
+    {
+        if (Pastes.Count == 0)
+        {
+            return false;
+        }
+
+        var last = Pastes[^1].Source.Text ?? string.Empty;
+        return string.Equals(last, PastedTextPolicy.TrimForStorage(text), StringComparison.Ordinal);
+    }
+
+    private void ApplyRestoredText(string restored)
+    {
+        _suppressPasteCollapse = true;
+        Text = restored;
+        _textSnapshot = restored;
+        _suppressPasteCollapse = false;
+    }
+
+    public void AddPastedText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        AddExistingPaste(new PastedText { Text = PastedTextPolicy.TrimForStorage(text) });
+    }
+
+    public void AddExistingPaste(PastedText paste)
+    {
+        Pastes.Add(new PastedTextCardViewModel(paste, RemovePaste));
+        OnPropertyChanged(nameof(HasPastes));
+        SendCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RemovePaste(PastedTextCardViewModel item)
+    {
+        if (!Pastes.Remove(item))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(HasPastes));
+        SendCommand.NotifyCanExecuteChanged();
+    }
+
+    public ComposerDraft CaptureDraft()
+        => new(Text, Pastes.Select(item => item.Source).ToList());
+
+    public void ApplyDraft(ComposerDraft draft)
+    {
+        Text = draft.Text;
+        foreach (var paste in draft.Pastes)
+        {
+            AddExistingPaste(paste);
+        }
     }
 
     /// <summary>只在「正在打一个 @ 词」时开浮层：行尾是 <c>@abc</c> 才认，邮箱和代码里的 @ 不会误触。</summary>

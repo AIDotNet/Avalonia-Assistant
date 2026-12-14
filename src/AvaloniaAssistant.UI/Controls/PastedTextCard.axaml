@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             x:Class="AvaloniaAssistant.UI.Controls.PastedTextCard"
+             Width="220">
+  <UserControl.Styles>
+    <Style Selector="Button.paste-open">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.paste-open:pointerover">
+      <Setter Property="Background" Value="{StaticResource SurfaceMutedBrush}" />
+    </Style>
+    <Style Selector="Button.paste-icon">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.paste-icon:pointerover">
+      <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="{StaticResource SurfaceBrush}"
+          BorderBrush="{StaticResource BorderStrongBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="False"
+          BoxShadow="{StaticResource CardShadow}">
+    <Grid>
+      <Button Classes="paste-open"
+              Click="OnPreviewClick"
+              ToolTip.Tip="{Binding Tooltip}">
+        <StackPanel Margin="12,12,12,10" Spacing="8">
+          <TextBlock Text="{Binding Preview}"
+                     FontSize="12.5"
+                     LineHeight="18"
+                     MaxLines="4"
+                     MaxWidth="168"
+                     TextWrapping="Wrap"
+                     TextTrimming="CharacterEllipsis"
+                     Foreground="{StaticResource TextSecondaryBrush}" />
+          <Border Background="{StaticResource SurfaceMutedBrush}"
+                  BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="6,1"
+                  HorizontalAlignment="Left">
+            <TextBlock Text="已粘贴"
+                       FontSize="9"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextMutedBrush}" />
+          </Border>
+        </StackPanel>
+      </Button>
+
+      <Button Classes="paste-icon"
+              Click="OnEditClick"
+              IsVisible="{Binding CanEdit}"
+              ToolTip.Tip="编辑这段文本"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              Margin="0,0,8,8">
+        <arc:ArcGlyph Data="{x:Static arc:ArcIcons.Pencil}" Size="13" />
+      </Button>
+
+      <Button Classes="paste-icon"
+              Command="{Binding RemoveCommand}"
+              IsVisible="{Binding CanRemove}"
+              ToolTip.Tip="移除"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Margin="0,4,4,0">
+        <arc:ArcGlyph Data="{x:Static arc:ArcIcons.CircleX}" Size="14" />
+      </Button>
+    </Grid>
+  </Border>
+</UserControl>

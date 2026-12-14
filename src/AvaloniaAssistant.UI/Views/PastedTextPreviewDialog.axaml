@@ -1,0 +1,171 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+        x:Class="AvaloniaAssistant.UI.Views.PastedTextPreviewDialog"
+        Title="粘贴的文本"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowDecorations="None"
+        WindowStartupLocation="CenterOwner"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        RequestedThemeVariant="Light">
+  <Window.Resources>
+    <!-- 和输入框同一套：Arc 的 Textarea 会按全文撑高，字画到框外。
+         内层滚动条限高并裁剪，编辑时长文在框里滚，不把预览窗顶破。 -->
+    <ControlTheme x:Key="PasteEditorTextarea"
+                  TargetType="arc:Textarea"
+                  BasedOn="{StaticResource {x:Type arc:Textarea}}">
+      <Setter Property="Template">
+        <ControlTemplate TargetType="arc:Textarea">
+          <!-- 根节点按控件给定的高度铺满并裁剪。Arc 默认模板会按全文把框撑高，
+               字会画到预览窗和按钮外面。这里滚动发生在这个固定视口里。 -->
+          <Border Background="Transparent"
+                  ClipToBounds="True"
+                  Padding="2,0,0,0">
+            <ScrollViewer Name="PART_ScrollViewer"
+                          ClipToBounds="True"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          IsScrollChainingEnabled="True"
+                          BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+              <Panel>
+                <TextBlock Name="PART_Placeholder"
+                           Foreground="{TemplateBinding PlaceholderForeground}"
+                           Text="{TemplateBinding PlaceholderText}"
+                           TextAlignment="{TemplateBinding TextAlignment}"
+                           TextWrapping="{TemplateBinding TextWrapping}"
+                           LineHeight="{TemplateBinding LineHeight}"
+                           VerticalAlignment="Top">
+                  <TextBlock.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                      <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                    </MultiBinding>
+                  </TextBlock.IsVisible>
+                </TextBlock>
+                <TextPresenter Name="PART_TextPresenter"
+                               ClipToBounds="False"
+                               Text="{TemplateBinding Text, Mode=TwoWay}"
+                               CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                               CaretIndex="{TemplateBinding CaretIndex}"
+                               SelectionStart="{TemplateBinding SelectionStart}"
+                               SelectionEnd="{TemplateBinding SelectionEnd}"
+                               TextAlignment="{TemplateBinding TextAlignment}"
+                               TextWrapping="{TemplateBinding TextWrapping}"
+                               LineHeight="{TemplateBinding LineHeight}"
+                               LetterSpacing="{TemplateBinding LetterSpacing}"
+                               PasswordChar="{TemplateBinding PasswordChar}"
+                               RevealPassword="{TemplateBinding RevealPassword}"
+                               SelectionBrush="{TemplateBinding SelectionBrush}"
+                               SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                               CaretBrush="{TemplateBinding CaretBrush}"
+                               VerticalAlignment="Top" />
+              </Panel>
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Window.Resources>
+  <Grid Background="#66000000">
+    <Border Width="720"
+            MaxHeight="680"
+            ClipToBounds="True"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Background="{StaticResource SurfaceBrush}"
+            BorderBrush="{StaticResource BorderStrongBrush}"
+            BorderThickness="1"
+            CornerRadius="18"
+            Padding="22,18,22,16"
+            BoxShadow="0 24 64 0 #33000000">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="TitleText"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatsText"
+                       Classes="caption"
+                       FontSize="10.5" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="icon" Click="OnCloseClick" ToolTip.Tip="关闭（Esc）">
+            <arc:ArcGlyph Data="{x:Static arc:ArcIcons.CircleX}" Size="15" />
+          </Button>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Height="460"
+                ClipToBounds="True"
+                Background="{StaticResource SurfaceMutedBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="12,10">
+          <Grid>
+            <ScrollViewer x:Name="ReadPane"
+                          MaxHeight="436"
+                          ClipToBounds="True"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <SelectableTextBlock x:Name="ContentText"
+                                   FontSize="13.5"
+                                   LineHeight="22"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+            </ScrollViewer>
+            <arc:Textarea x:Name="Editor"
+                          Theme="{StaticResource PasteEditorTextarea}"
+                          IsVisible="False"
+                          AcceptsReturn="True"
+                          TextWrapping="Wrap"
+                          FontSize="13.5"
+                          Height="436"
+                          MaxHeight="436"
+                          MinHeight="0"
+                          FrameMinHeight="0"
+                          ClipToBounds="True"
+                          VerticalAlignment="Stretch"
+                          HorizontalAlignment="Stretch"
+                          Placeholder="粘贴的全文" />
+          </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
+          <TextBlock x:Name="HintText"
+                     Classes="caption"
+                     FontSize="10.5"
+                     TextWrapping="Wrap"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0" />
+          <Button x:Name="EditButton"
+                  Grid.Column="1"
+                  Classes="ghost-action"
+                  Click="OnEditClick"
+                  Content="编辑"
+                  Margin="0,0,8,0" />
+          <Button x:Name="SaveButton"
+                  Grid.Column="1"
+                  IsVisible="False"
+                  Click="OnSaveClick"
+                  Content="完成"
+                  Height="26"
+                  Padding="10,0"
+                  CornerRadius="8"
+                  Background="{StaticResource AccentBrush}"
+                  Foreground="{StaticResource AccentForegroundBrush}"
+                  BorderThickness="0"
+                  FontSize="11"
+                  Margin="0,0,8,0" />
+          <Button Grid.Column="2"
+                  Classes="ghost-action"
+                  Click="OnCloseClick"
+                  Content="关闭" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -94,7 +94,7 @@
                 <Border Grid.Row="2" Classes="key"><TextBlock Text="@" /></Border>
                 <TextBlock Grid.Row="2" Grid.Column="1" Classes="hint" Text="引用工作区文件" Margin="8,0,0,0" />
                 <Border Grid.Row="3" Classes="key"><TextBlock Text="Ctrl+V" /></Border>
-                <TextBlock Grid.Row="3" Grid.Column="1" Classes="hint" Text="粘贴截图 / 图片" Margin="8,0,0,0" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="hint" Text="粘贴文字或图片，长文本收成卡片" Margin="8,0,0,0" />
               </Grid>
             </StackPanel>
           </StackPanel>
