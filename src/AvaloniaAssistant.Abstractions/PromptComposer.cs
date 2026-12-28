@@ -14,6 +14,8 @@ public static class PromptComposer
 
     private const string ReminderOpen = "<system-reminder>";
     private const string ReminderClose = "</system-reminder>";
+    private const string PastedOpen = "<pasted_text>";
+    private const string PastedClose = "</pasted_text>";
 
     public static string Compose(
         string text,
@@ -21,14 +23,18 @@ public static class PromptComposer
         int maxTotalChars = DefaultMaxAttachmentChars,
         string? mode = null,
         string? style = null,
-        string? expertDirective = null)
+        string? expertDirective = null,
+        IReadOnlyList<PastedText>? pastes = null)
     {
+        text ??= string.Empty;
+
         var hasAttachments = attachments is { Count: > 0 };
+        var hasPastes = pastes is { Count: > 0 };
         var hasMode = !string.IsNullOrWhiteSpace(mode);
         // 执行（craft）是默认态，不给模型加任何约束；只有计划 / 仅问答才需要注入指令。
         var hasStyle = WorkStyleText.IsActive(style);
         var hasExpert = !string.IsNullOrWhiteSpace(expertDirective);
-        if (!hasAttachments && !hasMode && !hasStyle && !hasExpert)
+        if (!hasAttachments && !hasPastes && !hasMode && !hasStyle && !hasExpert)
         {
             return text;
         }
@@ -65,7 +71,14 @@ public static class PromptComposer
             builder.AppendLine();
         }
 
-        builder.AppendLine(text);
+        // 只有长文本卡片、输入框是空的：不要先打一个空行再进提醒。
+        var pasteOnly = hasPastes && text.Length == 0 && !hasAttachments && !hasMode && !hasStyle && !hasExpert;
+        if (!pasteOnly)
+        {
+            builder.AppendLine(text);
+        }
+
+        AppendPastes(builder, pastes, ref remaining);
 
         if (!hasAttachments)
         {
@@ -118,6 +131,44 @@ public static class PromptComposer
         return builder.ToString();
     }
 
+    /// <summary>
+    /// 长文本卡片的正文。和引用文件共用字数预算：先放用户刚贴的，再放文件。
+    /// </summary>
+    private static void AppendPastes(StringBuilder builder, IReadOnlyList<PastedText>? pastes, ref int remaining)
+    {
+        if (pastes is not { Count: > 0 })
+        {
+            return;
+        }
+
+        if (builder.Length > 0)
+        {
+            builder.AppendLine();
+        }
+
+        builder.AppendLine(ReminderOpen);
+        builder.AppendLine("用户粘贴了较长的文本，应用已收在下面。请直接阅读，不要要求用户再贴一次。");
+
+        foreach (var paste in pastes)
+        {
+            if (remaining <= 0)
+            {
+                builder.AppendLine("[其余粘贴因长度限制没有展开]");
+                break;
+            }
+
+            var body = paste.Text ?? string.Empty;
+            var trimmed = Trim(body, remaining);
+            remaining -= trimmed.Length;
+
+            builder.AppendLine(PastedOpen);
+            builder.AppendLine(Sanitize(trimmed));
+            builder.AppendLine(PastedClose);
+        }
+
+        builder.AppendLine(ReminderClose);
+    }
+
     /// <summary>按剩余预算截断，并且不把代理对（emoji）切成半个字符。</summary>
     private static string Trim(string text, int budget)
     {
@@ -139,7 +190,9 @@ public static class PromptComposer
     private static string Sanitize(string text)
         => text
             .Replace(ReminderOpen, "<system-reminder-data>", StringComparison.OrdinalIgnoreCase)
-            .Replace(ReminderClose, "<\\/system-reminder>", StringComparison.OrdinalIgnoreCase);
+            .Replace(ReminderClose, "<\\/system-reminder>", StringComparison.OrdinalIgnoreCase)
+            .Replace(PastedOpen, "<pasted_text-data>", StringComparison.OrdinalIgnoreCase)
+            .Replace(PastedClose, "<\\/pasted_text>", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

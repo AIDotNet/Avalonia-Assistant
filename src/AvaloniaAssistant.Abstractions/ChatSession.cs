@@ -91,6 +91,12 @@ public sealed class ChatEntry
     /// <summary>这一轮用户粘贴进来的图片。</summary>
     public List<ChatImage> Images { get; set; } = [];
 
+    /// <summary>
+    /// 收成卡片的长文本。气泡里不铺全文，点开才预览；发给模型时再展开。
+    /// 旧存档没有这个字段，读出来按空列表处理。
+    /// </summary>
+    public List<PastedText> Pastes { get; set; } = [];
+
     public string? Error { get; set; }
 
     /// <summary>这一轮是用户自己按停的，不是出错。存档里要分开，重新打开不能画成红色故障。</summary>

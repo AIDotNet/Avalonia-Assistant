@@ -103,17 +103,21 @@ public sealed record HistoryTurn(string Role, string Text)
 }
 
 /// <summary>
-/// 用户按下发送时交给对话线的东西：输入框里的原文，加上这一轮 @ 引用进来的文件。
-/// 原文照原样显示在气泡里，附件内容只喂给模型。
+/// 用户按下发送时交给对话线的东西：输入框里的原文，加上这一轮 @ 引用进来的文件、
+/// 粘贴的图片，以及收成卡片的长文本。
+/// 原文照原样显示在气泡里；长文本只显示卡片，正文只喂给模型。
 /// </summary>
 public sealed record PromptRequest(
     string Text,
     IReadOnlyList<ChatAttachment> Attachments,
-    IReadOnlyList<ChatImage>? Images = null)
+    IReadOnlyList<ChatImage>? Images = null,
+    IReadOnlyList<PastedText>? Pastes = null)
 {
     public static PromptRequest Plain(string text) => new(text, []);
 
     public bool HasImages => Images is { Count: > 0 };
+
+    public bool HasPastes => Pastes is { Count: > 0 };
 }
 
 /// <summary>
